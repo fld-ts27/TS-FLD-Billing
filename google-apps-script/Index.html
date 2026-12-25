@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <base target="_top" />
+  <title>TS-FLD Billing System</title>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&family=Poppins:wght@400;600;700&display=swap" rel="stylesheet" />
+  <?!= include('Styles'); ?>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand" id="brandTitle">TS-FLD Billing System</div>
+    <div class="lang-toggle">
+      <button type="button" id="langEnBtn" onclick="setLanguage('en')">EN</button>
+      <button type="button" id="langThBtn" onclick="setLanguage('th')">TH</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Dashboard View -->
+    <section id="viewHome">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+          <h2 id="dashHeading" style="margin:0;">Department Overview</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <select id="billFilter" onchange="loadDashboard()" style="width:auto;"></select>
+            <button type="button" class="btn" onclick="openView('pay')" id="ctaPay">Pay Bill</button>
+          </div>
+        </div>
+        <div class="grid" style="margin-top:16px;" id="kpiGrid"></div>
+        <div style="margin-top:16px;">
+          <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:600;margin-bottom:6px;">
+            <span id="progressLabel">Collection Progress</span>
+            <span id="progressPercent" class="tabular">0%</span>
+          </div>
+          <div class="progress"><div id="progressFill" style="width:0%"></div></div>
+        </div>
+      </div>
+
+      <div class="grid" style="margin-bottom:16px;">
+        <button type="button" class="stat paid" onclick="setStatusFilter('paid')"><div id="lblPaid">Paid</div><strong id="cntPaid" class="tabular" style="font-size:24px;">0</strong></button>
+        <button type="button" class="stat unpaid" onclick="setStatusFilter('unpaid')"><div id="lblUnpaid">Unpaid</div><strong id="cntUnpaid" class="tabular" style="font-size:24px;">0</strong></button>
+        <button type="button" class="stat pending" onclick="setStatusFilter('pending_verification')"><div id="lblPending">Pending Verification</div><strong id="cntPending" class="tabular" style="font-size:24px;">0</strong></button>
+        <button type="button" class="stat partial" onclick="setStatusFilter('partially_paid')"><div id="lblPartial">Partially Paid</div><strong id="cntPartial" class="tabular" style="font-size:24px;">0</strong></button>
+      </div>
+
+      <div class="card" style="overflow-x:auto;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:10px;">
+          <strong id="memberTableTitle">Member Payment Status</strong>
+          <button type="button" class="btn secondary" style="min-height:38px;" onclick="setStatusFilter('all')" id="clearStatusBtn">All</button>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Nickname</th><th>Bill</th><th>Required</th><th>Verified</th><th>Remaining</th><th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="memberRowsBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Pay Bill View -->
+    <section id="viewPay" class="hidden">
+      <div class="card">
+        <h2 id="payHeading" style="margin-top:0;">Submit a Payment</h2>
+        <div style="display:grid;gap:12px;">
+          <label><span id="lblBillType">Bill Type</span><select id="payBillSelect" class="input" onchange="syncPayAmount()"></select></label>
+          <label><span id="lblNickname">Nickname</span><select id="payMemberSelect" class="input"></select></label>
+          <label><span id="lblAmount">Amount Paid (฿)</span><input id="payAmountInput" type="number" step="0.01" class="input tabular" /></label>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <button type="button" class="btn mint" id="methodCashBtn" onclick="selectMethod('cash')">Cash</button>
+            <button type="button" class="btn secondary" id="methodBankBtn" onclick="selectMethod('bank_transfer')">Bank Transfer</button>
+          </div>
+          <div id="bankCard" class="card" style="background:#F4F8FF;margin:0;">
+            <div id="bankCardBody"></div>
+          </div>
+          <label><span id="lblProof">Proof of Payment</span><input id="proofInput" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" class="input" onchange="handleProofSelected(this)" /></label>
+          <img id="proofPreview" class="hidden" style="max-height:220px;border-radius:12px;object-fit:contain;" alt="Receipt preview" />
+          <label><span id="lblRemarks">Remarks (optional)</span><input id="payRemarks" type="text" class="input" /></label>
+          <button type="button" class="btn" id="savePayBtn" onclick="submitPaymentForm()">Save Payment</button>
+          <div id="payFeedback" style="font-size:13px;font-weight:600;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- History View -->
+    <section id="viewHistory" class="hidden">
+      <div class="card">
+        <h2 id="historyHeading" style="margin-top:0;">Payment History</h2>
+        <div style="display:grid;gap:10px;grid-template-columns:1fr 1fr auto;">
+          <input id="lookupRef" type="text" class="input" placeholder="TXN-..." />
+          <input id="lookupNick" type="text" class="input" placeholder="Nickname" />
+          <button type="button" class="btn" onclick="runLookup()">Search</button>
+        </div>
+        <div id="lookupResults" style="margin-top:14px;"></div>
+      </div>
+    </section>
+
+    <!-- Settings View -->
+    <section id="viewSettings" class="hidden">
+      <div class="card">
+        <h2 id="settingsHeading" style="margin-top:0;">Settings</h2>
+        <p style="font-size:13px;color:#646B84;">Currency: Thai Baht (฿) · Time Zone: Asia/Bangkok</p>
+        <button type="button" class="btn secondary" onclick="openView('admin')">Open Admin Portal</button>
+      </div>
+    </section>
+
+    <!-- Admin Portal View -->
+    <?!= include('Admin'); ?>
+  </main>
+
+  <nav class="bottom-nav">
+    <button type="button" id="navHome" class="active" onclick="openView('home')">Home</button>
+    <button type="button" id="navPay" onclick="openView('pay')">Pay Bill</button>
+    <button type="button" id="navHistory" onclick="openView('history')">Status</button>
+    <button type="button" id="navSettings" onclick="openView('settings')">Settings</button>
+  </nav>
+
+  <?!= include('JavaScript'); ?>
+</body>
+</html>

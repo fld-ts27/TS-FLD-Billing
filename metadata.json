@@ -1,0 +1,6 @@
+{
+  "name": "TS-FLD Billing System",
+  "description": "Bilingual departmental billing, contribution tracking, and payment verification web application with Google Sheets and Google Drive Apps Script integration.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

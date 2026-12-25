@@ -1,0 +1,267 @@
+<script>
+  const I18N = {
+    en: {
+      home: 'Dashboard', pay: 'Pay Bill', history: 'Payment History', settings: 'Settings',
+      paid: 'Paid', unpaid: 'Unpaid', pending: 'Pending Verification', partial: 'Partially Paid',
+      savePayment: 'Save Payment', cash: 'Cash', bank: 'Bank Transfer', progress: 'Collection Progress'
+    },
+    th: {
+      home: 'ภาพรวม', pay: 'ชำระเงิน', history: 'ประวัติการชำระเงิน', settings: 'การตั้งค่า',
+      paid: 'ชำระแล้ว', unpaid: 'ยังไม่ชำระ', pending: 'รอตรวจสอบ', partial: 'ชำระบางส่วน',
+      savePayment: 'บันทึกการชำระเงิน', cash: 'เงินสด', bank: 'โอนเงิน', progress: 'ความคืบหน้าการเก็บเงิน'
+    }
+  };
+
+  let state = {
+    lang: localStorage.getItem('tsfld_lang') || 'en',
+    data: null,
+    statusFilter: 'all',
+    paymentMethod: 'bank_transfer',
+    proofBase64: '',
+    submissionId: '',
+    adminToken: null
+  };
+
+  function setLanguage(lang) {
+    state.lang = lang;
+    localStorage.setItem('tsfld_lang', lang);
+    const t = I18N[lang];
+    document.getElementById('langEnBtn').classList.toggle('active', lang === 'en');
+    document.getElementById('langThBtn').classList.toggle('active', lang === 'th');
+    document.getElementById('navHome').textContent = t.home;
+    document.getElementById('navPay').textContent = t.pay;
+    document.getElementById('navHistory').textContent = t.history;
+    document.getElementById('navSettings').textContent = t.settings;
+    document.getElementById('dashHeading').textContent = t.home;
+    document.getElementById('ctaPay').textContent = t.pay;
+    document.getElementById('lblPaid').textContent = t.paid;
+    document.getElementById('lblUnpaid').textContent = t.unpaid;
+    document.getElementById('lblPending').textContent = t.pending;
+    document.getElementById('lblPartial').textContent = t.partial;
+    document.getElementById('savePayBtn').textContent = t.savePayment;
+    document.getElementById('methodCashBtn').textContent = t.cash;
+    document.getElementById('methodBankBtn').textContent = t.bank;
+    document.getElementById('progressLabel').textContent = t.progress;
+    if (state.data) renderDashboard(state.data);
+  }
+
+  function openView(name) {
+    ['Home', 'Pay', 'History', 'Settings', 'Admin'].forEach(function (v) {
+      document.getElementById('view' + v).classList.toggle('hidden', v.toLowerCase() !== name);
+    });
+    if (name === 'pay' && !state.submissionId) {
+      state.submissionId = 'sub-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
+    }
+    if (name === 'admin') checkAdminSetup();
+  }
+
+  function loadDashboard() {
+    const billId = document.getElementById('billFilter').value || 'all';
+    google.script.run.withSuccessHandler(function (res) {
+      state.data = res;
+      renderDashboard(res);
+    }).getPublicDashboard(billId, 'all');
+  }
+
+  function renderDashboard(data) {
+    const s = data.summary;
+    document.getElementById('kpiGrid').innerHTML =
+      '<div class="card" style="margin:0;"><div>Members</div><strong class="tabular">' + s.totalMembers + '</strong></div>' +
+      '<div class="card" style="margin:0;"><div>Expected</div><strong class="tabular">฿' + s.totalExpected.toFixed(2) + '</strong></div>' +
+      '<div class="card" style="margin:0;"><div>Verified</div><strong class="tabular" style="color:#1A6340;">฿' + s.totalVerified.toFixed(2) + '</strong></div>' +
+      '<div class="card" style="margin:0;"><div>Outstanding</div><strong class="tabular" style="color:#96244A;">฿' + s.totalOutstanding.toFixed(2) + '</strong></div>';
+    document.getElementById('progressPercent').textContent = s.collectionPercent.toFixed(1) + '%';
+    document.getElementById('progressFill').style.width = Math.min(100, s.collectionPercent) + '%';
+    document.getElementById('cntPaid').textContent = s.paidCount;
+    document.getElementById('cntUnpaid').textContent = s.unpaidCount;
+    document.getElementById('cntPending').textContent = s.pendingCount;
+    document.getElementById('cntPartial').textContent = s.partialCount;
+
+    const billSel = document.getElementById('billFilter');
+    const prev = billSel.value || 'all';
+    billSel.innerHTML = '<option value="all">All Bills</option>' + data.bills.map(function (b) {
+      return '<option value="' + b.id + '">' + escapeHtml(state.lang === 'th' ? b.nameTh : b.nameEn) + '</option>';
+    }).join('');
+    billSel.value = prev;
+
+    const payBill = document.getElementById('payBillSelect');
+    payBill.innerHTML = data.bills.map(function (b) {
+      return '<option value="' + b.id + '" data-amt="' + b.requiredAmount + '">' + escapeHtml(state.lang === 'th' ? b.nameTh : b.nameEn) + ' (฿' + b.requiredAmount + ')</option>';
+    }).join('');
+
+    const payMem = document.getElementById('payMemberSelect');
+    payMem.innerHTML = data.members.map(function (m) {
+      return '<option value="' + m.id + '">' + escapeHtml(m.nickname) + '</option>';
+    }).join('');
+
+    syncPayAmount();
+    renderBankCard(data.settings);
+
+    const tbody = document.getElementById('memberRowsBody');
+    const rows = data.rows.filter(function (r) {
+      return state.statusFilter === 'all' || r.paymentStatus === state.statusFilter;
+    });
+    tbody.innerHTML = rows.map(function (r) {
+      return '<tr><td><strong>' + escapeHtml(r.nickname) + '</strong></td><td>' + escapeHtml(state.lang === 'th' ? r.billNameTh : r.billNameEn) +
+        '</td><td class="tabular">฿' + r.requiredAmount.toFixed(2) + '</td><td class="tabular">฿' + r.verifiedAmountPaid.toFixed(2) +
+        '</td><td class="tabular">฿' + r.outstandingBalance.toFixed(2) + '</td><td>' + escapeHtml(r.paymentStatus) + '</td></tr>';
+    }).join('');
+  }
+
+  function renderBankCard(st) {
+    let html = '<strong>' + escapeHtml(st.bankName) + '</strong><br/>' +
+      escapeHtml(st.accountHolder) + '<br/><span class="tabular" style="font-weight:700;">' + escapeHtml(st.bankAccountNumber) + '</span>';
+    if (st.qrDataUrl) {
+      html += '<br/><img src="' + st.qrDataUrl + '" style="max-width:180px;margin-top:10px;border-radius:10px;background:#fff;padding:6px;" alt="Official QR" />';
+    }
+    document.getElementById('bankCardBody').innerHTML = html;
+  }
+
+  function setStatusFilter(s) { state.statusFilter = s; if (state.data) renderDashboard(state.data); }
+  function syncPayAmount() {
+    const sel = document.getElementById('payBillSelect');
+    const opt = sel.options[sel.selectedIndex];
+    if (opt && opt.dataset.amt) document.getElementById('payAmountInput').value = opt.dataset.amt;
+  }
+  function selectMethod(m) {
+    state.paymentMethod = m;
+    document.getElementById('bankCard').classList.toggle('hidden', m !== 'bank_transfer');
+  }
+
+  function handleProofSelected(input) {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function (e) {
+      const img = new Image();
+      img.onload = function () {
+        const canvas = document.createElement('canvas');
+        const max = 1400;
+        let w = img.width, h = img.height;
+        if (w > max || h > max) {
+          if (w >= h) { h = Math.round(h * max / w); w = max; }
+          else { w = Math.round(w * max / h); h = max; }
+        }
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        state.proofBase64 = canvas.toDataURL('image/jpeg', 0.8);
+        const prev = document.getElementById('proofPreview');
+        prev.src = state.proofBase64;
+        prev.classList.remove('hidden');
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function submitPaymentForm() {
+    if (!state.proofBase64) {
+      document.getElementById('payFeedback').textContent = 'Please upload proof of payment.';
+      return;
+    }
+    const btn = document.getElementById('savePayBtn');
+    btn.disabled = true;
+    google.script.run.withSuccessHandler(function (res) {
+      btn.disabled = false;
+      state.submissionId = '';
+      state.proofBase64 = '';
+      document.getElementById('proofPreview').classList.add('hidden');
+      document.getElementById('payFeedback').textContent = 'Submitted! Reference: ' + res.id;
+      loadDashboard();
+    }).withFailureHandler(function (err) {
+      btn.disabled = false;
+      document.getElementById('payFeedback').textContent = err.message;
+    }).submitPayment({
+      billId: document.getElementById('payBillSelect').value,
+      memberId: document.getElementById('payMemberSelect').value,
+      amountPaid: Number(document.getElementById('payAmountInput').value),
+      paymentMethod: state.paymentMethod,
+      proofImageBase64: state.proofBase64,
+      remarks: document.getElementById('payRemarks').value,
+      clientSubmissionId: state.submissionId
+    });
+  }
+
+  function runLookup() {
+    google.script.run.withSuccessHandler(function (rows) {
+      document.getElementById('lookupResults').innerHTML = rows.length === 0 ? 'No matching records.' :
+        rows.map(function (r) {
+          return '<div class="card" style="margin:8px 0;"><strong>' + escapeHtml(r.id) + '</strong> · ' +
+            escapeHtml(r.memberNickname) + ' · ฿' + r.amountPaid.toFixed(2) + ' · ' + escapeHtml(r.verificationStatus) + '</div>';
+        }).join('');
+    }).lookupPaymentStatus(document.getElementById('lookupRef').value, document.getElementById('lookupNick').value);
+  }
+
+  function checkAdminSetup() {
+    google.script.run.withSuccessHandler(function (res) {
+      document.getElementById('adminAuthHeading').textContent = res.needsSetup ? 'First-Run Admin Setup' : 'Administrator Sign In';
+      state.needsSetup = res.needsSetup;
+    }).getAdminAuthStatus();
+  }
+
+  function adminSignIn() {
+    const pass = document.getElementById('adminPassInput').value;
+    const handler = google.script.run.withSuccessHandler(function (res) {
+      state.adminToken = res.token;
+      document.getElementById('adminAuthCard').classList.add('hidden');
+      document.getElementById('adminPanel').classList.remove('hidden');
+      refreshAdminOverview();
+    }).withFailureHandler(function (err) {
+      document.getElementById('adminAuthMsg').textContent = err.message;
+    });
+    if (state.needsSetup) handler.adminSetup(pass, 'Department Admin');
+    else handler.adminLogin(pass);
+  }
+
+  function adminSignOut() {
+    state.adminToken = null;
+    document.getElementById('adminPanel').classList.add('hidden');
+    document.getElementById('adminAuthCard').classList.remove('hidden');
+  }
+
+  function refreshAdminOverview() {
+    google.script.run.withSuccessHandler(function (res) {
+      document.getElementById('sheetLink').href = res.settings['Spreadsheet URL'] || '#';
+      document.getElementById('driveLink').href = res.settings['Drive Proofs Folder URL'] || '#';
+      document.getElementById('admBankName').value = res.settings['Bank Name'] || '';
+      document.getElementById('admAccountHolder').value = res.settings['Account Holder'] || '';
+      document.getElementById('admAccountNo').value = res.settings['Bank Account Number'] || '';
+      document.getElementById('adminTxnBody').innerHTML = res.transactions.map(function (t) {
+        return '<tr><td class="tabular">' + escapeHtml(t[0]) + '</td><td>' + escapeHtml(t[4]) + '</td><td>' + escapeHtml(t[6]) +
+          '</td><td class="tabular">฿' + Number(t[9] || 0).toFixed(2) + '</td><td>' + escapeHtml(t[13]) +
+          '</td><td><button type="button" class="btn mint" style="min-height:36px;" onclick="verifyTxn(\'' + escapeHtml(t[0]) + '\',\'verify\')">Approve</button></td></tr>';
+      }).join('');
+    }).adminGetOverview(state.adminToken);
+  }
+
+  function verifyTxn(id, action) {
+    google.script.run.withSuccessHandler(function () {
+      refreshAdminOverview();
+      loadDashboard();
+    }).adminVerifyTransaction(state.adminToken, id, action, '');
+  }
+
+  function adminSaveBank() {
+    google.script.run.withSuccessHandler(function () { loadDashboard(); })
+      .adminSaveBankSettings(state.adminToken, document.getElementById('admBankName').value, document.getElementById('admAccountHolder').value, document.getElementById('admAccountNo').value);
+  }
+
+  function adminUploadQr(input) {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function (e) {
+      google.script.run.withSuccessHandler(function () { loadDashboard(); }).adminUploadQrCode(state.adminToken, e.target.result);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  setLanguage(state.lang);
+  loadDashboard();
+</script>

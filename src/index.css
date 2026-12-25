@@ -1,0 +1,90 @@
+@import "tailwindcss";
+
+@theme {
+  --color-lavender: #E8DFFF;
+  --color-pastel-blue: #DCEEFF;
+  --color-pastel-mint: #D9F4E5;
+  --color-pastel-pink: #FCE1EA;
+  --color-pastel-yellow: #FFF2CC;
+  --color-canvas: #F8F9FD;
+  --color-accent: #7564C8;
+  --color-accent-hover: #6251B6;
+  --color-ink: #30354B;
+  --color-ink-muted: #646B84;
+  --font-sans: "Poppins", "Noto Sans Thai", system-ui, -apple-system, sans-serif;
+}
+
+:root {
+  color-scheme: light;
+  font-family: "Poppins", "Noto Sans Thai", system-ui, -apple-system, sans-serif;
+  background-color: #F8F9FD;
+  color: #30354B;
+}
+
+html, body {
+  min-height: 100%;
+  background-color: #F8F9FD;
+  color: #30354B;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.soft-card {
+  background-color: #FFFFFF;
+  border: 1px solid #E7EAF3;
+  box-shadow: 0 2px 10px -4px rgba(48, 53, 75, 0.05);
+}
+
+.touch-target {
+  min-height: 48px;
+  min-width: 48px;
+}
+
+@keyframes gentleFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes successPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-gentle-in {
+  animation: gentleFadeUp 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-success-pop {
+  animation: successPop 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-gentle-in,
+  .animate-success-pop {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}

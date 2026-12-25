@@ -1,0 +1,17 @@
+{
+  "name": "TS-FLD Billing System",
+  "short_name": "TS-FLD Billing",
+  "description": "Departmental billing and payment tracking system",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F8F9FD",
+  "theme_color": "#7564C8",
+  "icons": [
+    {
+      "src": "/assets/aistudio/TS-FLD_Billing_System_Logo_196dcdd4.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
