@@ -3,6 +3,7 @@ import {
   AlertCircle,
   CheckCircle2,
   ChevronRight,
+  Database,
   ExternalLink,
   FileImage,
   FileSpreadsheet,
@@ -13,6 +14,12 @@ import {
   Upload,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import {
+  backupSnapshotToFirestore,
+  fetchFirestoreCounts,
+  subscribeFirestoreTransactionCount,
+  type FirestoreCollectionCounts,
+} from '../services/firestoreService';
 import {
   clearGoogleAccessToken,
   googleSignIn,
@@ -86,6 +93,9 @@ export function GoogleWorkspacePanel({
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [lastSyncMessage, setLastSyncMessage] = useState<string | null>(null);
   const [confirmModal, setConfirmModal] = useState<PendingConfirm | null>(null);
+  const [firestoreCounts, setFirestoreCounts] = useState<FirestoreCollectionCounts | null>(null);
+  const [liveTxnCount, setLiveTxnCount] = useState<number | null>(null);
+  const [firestoreError, setFirestoreError] = useState<string | null>(null);
 
   const proofsWithFiles = snapshot.transactions.filter((t) => Boolean(t.proofFileId));
 
@@ -162,7 +172,21 @@ export function GoogleWorkspacePanel({
   useEffect(() => {
     if (token && !needsAuth) {
       loadWorkspaceData(token);
+      fetchFirestoreCounts()
+        .then((counts) => {
+          setFirestoreCounts(counts);
+          setFirestoreError(null);
+        })
+        .catch((err) => {
+          setFirestoreError(err instanceof Error ? err.message : 'Unable to read Firestore counts.');
+        });
+      const unsubscribe = subscribeFirestoreTransactionCount(
+        (count) => setLiveTxnCount(count),
+        (err) => setFirestoreError(err.message)
+      );
+      return unsubscribe;
     }
+    return undefined;
   }, [token, needsAuth, loadWorkspaceData]);
 
   const handleLogin = async () => {
@@ -301,6 +325,35 @@ export function GoogleWorkspacePanel({
           );
         } catch (err) {
           handleWorkspaceError(err);
+        } finally {
+          setBusyAction(null);
+        }
+      },
+    });
+  };
+
+  const requestFirestoreBackup = () => {
+    if (!user) return;
+    setConfirmModal({
+      title: isTh ? 'สำรองข้อมูลไปยัง Cloud Firestore' : 'Sync Billing Records to Cloud Firestore',
+      description: isTh
+        ? `ระบบจะซิงก์ข้อมูลทั้งหมด (${snapshot.members.length} สมาชิก, ${snapshot.bills.length} บิล, ${snapshot.assignments.length} ยอดผูกบิล, ${snapshot.transactions.length} รายการชำระ) ไปยังฐานข้อมูล Firebase Firestore แบบปลอดภัยในครั้งเดียว`
+        : `This will atomically sync ${snapshot.members.length} members, ${snapshot.bills.length} bills, ${snapshot.assignments.length} assignments, and ${snapshot.transactions.length} transactions to your secured Firebase Firestore database.`,
+      confirmLabel: isTh ? 'ยืนยันซิงก์ Firestore' : 'Confirm Firestore Sync',
+      onConfirm: async () => {
+        setBusyAction('firestore');
+        setFirestoreError(null);
+        try {
+          const result = await backupSnapshotToFirestore(snapshot);
+          const refreshed = await fetchFirestoreCounts();
+          setFirestoreCounts(refreshed);
+          const msg = isTh
+            ? `ซิงก์ Firestore สำเร็จ (${result.writtenDocs} เอกสาร)`
+            : `Synced to Cloud Firestore (${result.writtenDocs} documents)`;
+          setLastSyncMessage(msg);
+          onNotify(msg, 'success');
+        } catch (err) {
+          setFirestoreError(err instanceof Error ? err.message : 'Firestore sync failed.');
         } finally {
           setBusyAction(null);
         }
@@ -490,6 +543,66 @@ export function GoogleWorkspacePanel({
               : `Upload Receipts (${proofsWithFiles.length})`}
           </span>
         </button>
+      </div>
+
+      {/* Cloud Firestore Database Sync Card */}
+      <div className="soft-card rounded-2xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#E8DFFF] text-[#7564C8]">
+              <Database className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div>
+              <h3 className="text-base font-semibold text-[#30354B]">
+                {isTh ? 'Firebase Cloud Firestore' : 'Firebase Cloud Firestore'}
+              </h3>
+              <p className="text-xs text-[#646B84]">
+                {isTh
+                  ? `จัดเก็บและซิงก์ข้อมูลอย่างปลอดภัย (สิทธิ์ผู้ดูแลเท่านั้น)${liveTxnCount !== null ? ` · รายการชำระสด: ${liveTxnCount}` : ''}`
+                  : `Admin-secured cloud database backup${liveTxnCount !== null ? ` · Live transactions: ${liveTxnCount}` : ''}`}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={requestFirestoreBackup}
+            disabled={Boolean(busyAction)}
+            className="touch-target inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#7564C8] px-5 text-sm font-semibold text-white hover:bg-[#6251B6] disabled:opacity-50"
+          >
+            <Database className="h-4 w-4" aria-hidden="true" />
+            <span>
+              {busyAction === 'firestore'
+                ? isTh ? 'กำลังซิงก์...' : 'Syncing...'
+                : isTh ? 'ซิงก์ไปยัง Firestore' : 'Sync to Firestore'}
+            </span>
+          </button>
+        </div>
+
+        {firestoreError && (
+          <div className="flex items-center gap-2 rounded-xl bg-[#FCE1EA] px-4 py-2.5 text-xs font-medium text-[#96244A]">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span className="break-words">{firestoreError}</span>
+          </div>
+        )}
+
+        {firestoreCounts && (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            {([
+              ['Members', firestoreCounts.members],
+              ['Bills', firestoreCounts.bills],
+              ['Assignments', firestoreCounts.assignments],
+              ['Transactions', firestoreCounts.transactions],
+              ['Settings', firestoreCounts.settings],
+              ['Logs', firestoreCounts.activityLogs],
+            ] as Array<[string, number]>).map(([label, count]) => (
+              <div key={label} className="rounded-xl border border-[#EEF0F7] bg-[#F8F9FD] p-3">
+                <p className="text-[11px] font-medium text-[#646B84]">{label}</p>
+                <p className="tabular-nums mt-0.5 text-lg font-bold text-[#30354B]">{count}</p>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Live Google Sheets Summary */}

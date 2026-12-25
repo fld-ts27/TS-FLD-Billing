@@ -26,8 +26,8 @@ export const SCOPES = [
   'https://www.googleapis.com/auth/spreadsheets.readonly',
 ] as const;
 
-const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-const auth = getAuth(app);
+export const firebaseApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+export const firebaseAuth = getAuth(firebaseApp);
 
 const provider = new GoogleAuthProvider();
 for (const scope of SCOPES) {
@@ -42,7 +42,7 @@ export function initGoogleAuth(
   onAuthSuccess?: (user: User, token: string) => void,
   onAuthFailure?: () => void
 ) {
-  return onAuthStateChanged(auth, (user: User | null) => {
+  return onAuthStateChanged(firebaseAuth, (user: User | null) => {
     if (user) {
       if (cachedAccessToken) {
         onAuthSuccess?.(user, cachedAccessToken);
@@ -60,7 +60,7 @@ export function initGoogleAuth(
 export async function googleSignIn(): Promise<{ user: User; accessToken: string } | null> {
   try {
     isSigningIn = true;
-    const result = await signInWithPopup(auth, provider);
+    const result = await signInWithPopup(firebaseAuth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {
       throw new Error('Failed to obtain Google Workspace access token.');
@@ -81,6 +81,6 @@ export function clearGoogleAccessToken(): void {
 }
 
 export async function googleSignOut(): Promise<void> {
-  await auth.signOut();
+  await firebaseAuth.signOut();
   cachedAccessToken = null;
 }

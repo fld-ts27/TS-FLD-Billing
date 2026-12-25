@@ -1,0 +1,163 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized department administrator allowed to manage Firestore billing records.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "createdAt"]
+    },
+    "Member": {
+      "title": "Member",
+      "description": "Department member record storing nickname only.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nickname": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "dateAdded": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "nickname", "status", "dateAdded", "updatedAt"]
+    },
+    "Bill": {
+      "title": "Bill",
+      "description": "Departmental bill definition in English and Thai.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nameEn": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "nameTh": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "billingPeriod": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^\\d{4}-\\d{2}$" },
+        "description": { "type": "string", "maxLength": 400 },
+        "requiredAmount": { "type": "number" },
+        "dueDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "status": { "type": "string", "enum": ["active", "inactive", "archived"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "nameEn", "nameTh", "category", "billingPeriod", "description", "requiredAmount", "dueDate", "status", "updatedAt"]
+    },
+    "BillAssignment": {
+      "title": "BillAssignment",
+      "description": "Per-member required amount and verified balance for a bill.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "billId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requiredAmount": { "type": "number" },
+        "verifiedAmountPaid": { "type": "number" },
+        "outstandingBalance": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["paid", "unpaid", "pending_verification", "partially_paid"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "billId", "memberId", "requiredAmount", "verifiedAmountPaid", "outstandingBalance", "paymentStatus", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Payment submission and verification metadata (no raw receipt image bytes).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "time": { "type": "string", "minLength": 8, "maxLength": 8, "pattern": "^\\d{2}:\\d{2}:\\d{2}$" },
+        "memberId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberNickname": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "billId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "billType": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "billNameTh": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "billingPeriod": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^\\d{4}-\\d{2}$" },
+        "requiredAmount": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["cash", "bank_transfer"] },
+        "proofFileId": { "type": "string", "maxLength": 120 },
+        "proofFileName": { "type": "string", "maxLength": 180 },
+        "verificationStatus": { "type": "string", "enum": ["pending_verification", "verified", "rejected"] },
+        "verifiedBy": { "type": "string", "maxLength": 80 },
+        "verificationDate": { "type": "string", "maxLength": 40 },
+        "rejectionReason": { "type": "string", "maxLength": 400 },
+        "remarks": { "type": "string", "maxLength": 400 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "date", "time", "memberId", "memberNickname", "billId", "billType", "billNameTh",
+        "billingPeriod", "requiredAmount", "amountPaid", "paymentMethod", "proofFileId",
+        "proofFileName", "verificationStatus", "verifiedBy", "verificationDate", "rejectionReason",
+        "remarks", "updatedAt"
+      ]
+    },
+    "DepartmentSettings": {
+      "title": "DepartmentSettings",
+      "description": "Department display and receiving account settings synced to Firestore.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "departmentName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "bankName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "bankCode": { "type": "string", "maxLength": 20 },
+        "accountHolder": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "bankAccountNumber": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 8 },
+        "defaultLanguage": { "type": "string", "enum": ["en", "th"] },
+        "timezone": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "googleSheetUrl": { "type": "string", "maxLength": 300 },
+        "googleDriveFolderUrl": { "type": "string", "maxLength": 300 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "departmentName", "bankName", "bankCode", "accountHolder", "bankAccountNumber",
+        "currency", "defaultLanguage", "timezone", "googleSheetUrl", "googleDriveFolderUrl", "updatedAt"
+      ]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable financial and administrative audit log entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "authorizedUser": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "referenceId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "timestamp", "action", "authorizedUser", "referenceId", "description", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Trusted administrator directory (email_verified admin bootstrapped)."
+    },
+    "/members/{memberId}": {
+      "schema": { "$ref": "#/entities/Member" },
+      "description": "Department members (nicknames only)."
+    },
+    "/bills/{billId}": {
+      "schema": { "$ref": "#/entities/Bill" },
+      "description": "Active, inactive, and archived departmental bills."
+    },
+    "/assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/BillAssignment" },
+      "description": "Member-to-bill payment balance assignments."
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Payment submission records and verification status."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/DepartmentSettings" },
+      "description": "Department configuration and Google Drive/Sheets links."
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Immutable audit trail entries."
+    }
+  }
+}

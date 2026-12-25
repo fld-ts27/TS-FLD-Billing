@@ -1,0 +1,304 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Security Primitives ----------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwnerEmailAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'fld.ts27@gmail.com';
+    }
+
+    function isAdmin() {
+      return isOwnerEmailAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // ---------- Entity Validation Blueprints ----------
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'createdAt']) &&
+        data.uid is string && isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMember(data) {
+      return data.keys().hasAll(['id', 'nickname', 'status', 'dateAdded', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'nickname', 'status', 'dateAdded', 'updatedAt']) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 64 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.nickname is string && data.nickname.size() >= 1 && data.nickname.size() <= 60 &&
+        data.status in ['active', 'inactive'] &&
+        data.dateAdded is string && data.dateAdded.size() == 10 && data.dateAdded.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBill(data) {
+      return data.keys().hasAll([
+          'id', 'nameEn', 'nameTh', 'category', 'billingPeriod',
+          'description', 'requiredAmount', 'dueDate', 'status', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'nameEn', 'nameTh', 'category', 'billingPeriod',
+          'description', 'requiredAmount', 'dueDate', 'status', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 64 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 100 &&
+        data.nameTh is string && data.nameTh.size() >= 1 && data.nameTh.size() <= 100 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+        data.billingPeriod is string && data.billingPeriod.size() == 7 && data.billingPeriod.matches('^\\d{4}-\\d{2}$') &&
+        data.description is string && data.description.size() <= 400 &&
+        data.requiredAmount is number && data.requiredAmount > 0 && data.requiredAmount <= 1000000 &&
+        data.dueDate is string && data.dueDate.size() == 10 && data.dueDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.status in ['active', 'inactive', 'archived'] &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBillAssignment(data) {
+      return data.keys().hasAll([
+          'id', 'billId', 'memberId', 'requiredAmount',
+          'verifiedAmountPaid', 'outstandingBalance', 'paymentStatus', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'billId', 'memberId', 'requiredAmount',
+          'verifiedAmountPaid', 'outstandingBalance', 'paymentStatus', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 64 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.billId is string && data.billId.size() >= 1 && data.billId.size() <= 64 && data.billId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.memberId is string && data.memberId.size() >= 1 && data.memberId.size() <= 64 && data.memberId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.requiredAmount is number && data.requiredAmount >= 0 && data.requiredAmount <= 1000000 &&
+        data.verifiedAmountPaid is number && data.verifiedAmountPaid >= 0 && data.verifiedAmountPaid <= 1000000 &&
+        data.outstandingBalance is number && data.outstandingBalance >= 0 && data.outstandingBalance <= 1000000 &&
+        data.paymentStatus in ['paid', 'unpaid', 'pending_verification', 'partially_paid'] &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll([
+          'id', 'date', 'time', 'memberId', 'memberNickname', 'billId', 'billType',
+          'billNameTh', 'billingPeriod', 'requiredAmount', 'amountPaid', 'paymentMethod',
+          'proofFileId', 'proofFileName', 'verificationStatus', 'verifiedBy',
+          'verificationDate', 'rejectionReason', 'remarks', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'date', 'time', 'memberId', 'memberNickname', 'billId', 'billType',
+          'billNameTh', 'billingPeriod', 'requiredAmount', 'amountPaid', 'paymentMethod',
+          'proofFileId', 'proofFileName', 'verificationStatus', 'verifiedBy',
+          'verificationDate', 'rejectionReason', 'remarks', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 64 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.time is string && data.time.size() == 8 && data.time.matches('^\\d{2}:\\d{2}:\\d{2}$') &&
+        data.memberId is string && data.memberId.size() >= 1 && data.memberId.size() <= 64 && data.memberId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.memberNickname is string && data.memberNickname.size() >= 1 && data.memberNickname.size() <= 60 &&
+        data.billId is string && data.billId.size() >= 1 && data.billId.size() <= 64 && data.billId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.billType is string && data.billType.size() >= 1 && data.billType.size() <= 100 &&
+        data.billNameTh is string && data.billNameTh.size() >= 1 && data.billNameTh.size() <= 100 &&
+        data.billingPeriod is string && data.billingPeriod.size() == 7 && data.billingPeriod.matches('^\\d{4}-\\d{2}$') &&
+        data.requiredAmount is number && data.requiredAmount >= 0 && data.requiredAmount <= 1000000 &&
+        data.amountPaid is number && data.amountPaid > 0 && data.amountPaid <= 1000000 &&
+        data.paymentMethod in ['cash', 'bank_transfer'] &&
+        data.proofFileId is string && data.proofFileId.size() <= 120 &&
+        data.proofFileName is string && data.proofFileName.size() <= 180 &&
+        data.verificationStatus in ['pending_verification', 'verified', 'rejected'] &&
+        data.verifiedBy is string && data.verifiedBy.size() <= 80 &&
+        data.verificationDate is string && data.verificationDate.size() <= 40 &&
+        data.rejectionReason is string && data.rejectionReason.size() <= 400 &&
+        data.remarks is string && data.remarks.size() <= 400 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDepartmentSettings(data) {
+      return data.keys().hasAll([
+          'id', 'departmentName', 'bankName', 'bankCode', 'accountHolder',
+          'bankAccountNumber', 'currency', 'defaultLanguage', 'timezone',
+          'googleSheetUrl', 'googleDriveFolderUrl', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'departmentName', 'bankName', 'bankCode', 'accountHolder',
+          'bankAccountNumber', 'currency', 'defaultLanguage', 'timezone',
+          'googleSheetUrl', 'googleDriveFolderUrl', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 64 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.departmentName is string && data.departmentName.size() >= 1 && data.departmentName.size() <= 100 &&
+        data.bankName is string && data.bankName.size() >= 1 && data.bankName.size() <= 100 &&
+        data.bankCode is string && data.bankCode.size() <= 20 &&
+        data.accountHolder is string && data.accountHolder.size() >= 1 && data.accountHolder.size() <= 120 &&
+        data.bankAccountNumber is string && data.bankAccountNumber.size() >= 1 && data.bankAccountNumber.size() <= 60 &&
+        data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 8 &&
+        data.defaultLanguage in ['en', 'th'] &&
+        data.timezone is string && data.timezone.size() >= 1 && data.timezone.size() <= 64 &&
+        data.googleSheetUrl is string && data.googleSheetUrl.size() <= 300 &&
+        data.googleDriveFolderUrl is string && data.googleDriveFolderUrl.size() <= 300 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll([
+          'id', 'timestamp', 'action', 'authorizedUser', 'referenceId', 'description', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'timestamp', 'action', 'authorizedUser', 'referenceId', 'description', 'createdAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 64 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.timestamp is string && data.timestamp.size() >= 1 && data.timestamp.size() <= 60 &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 80 &&
+        data.authorizedUser is string && data.authorizedUser.size() >= 1 && data.authorizedUser.size() <= 120 &&
+        data.referenceId is string && data.referenceId.size() >= 1 && data.referenceId.size() <= 80 &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 500 &&
+        data.createdAt is timestamp;
+    }
+
+    // ---------- Collection Rules ----------
+
+    match /admins/{adminUid} {
+      allow get: if isVerifiedUser() && isValidId(adminUid) && (isAdmin() || request.auth.uid == adminUid);
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() && isValidId(adminUid) && isValidAdminUser(incoming()) &&
+        incoming().uid == adminUid &&
+        incoming().createdAt == request.time &&
+        isOwnerEmailAdmin();
+      allow update: if isVerifiedUser() && isValidId(adminUid) && isValidAdminUser(incoming()) &&
+        isOwnerEmailAdmin() &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName']);
+      allow delete: if isVerifiedUser() && isValidId(adminUid) && isOwnerEmailAdmin();
+    }
+
+    match /members/{memberId} {
+      allow get: if isVerifiedUser() && isValidId(memberId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() && isValidId(memberId) && isValidMember(incoming()) &&
+        incoming().id == memberId &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isVerifiedUser() && isValidId(memberId) && isValidMember(incoming()) &&
+        isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().dateAdded == existing().dateAdded &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['nickname', 'status', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(memberId) && isAdmin();
+    }
+
+    match /bills/{billId} {
+      allow get: if isVerifiedUser() && isValidId(billId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() && isValidId(billId) && isValidBill(incoming()) &&
+        incoming().id == billId &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isVerifiedUser() && isValidId(billId) && isValidBill(incoming()) &&
+        isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'nameEn', 'nameTh', 'category', 'billingPeriod',
+          'description', 'requiredAmount', 'dueDate', 'status', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(billId) && isAdmin();
+    }
+
+    match /assignments/{assignmentId} {
+      allow get: if isVerifiedUser() && isValidId(assignmentId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() && isValidId(assignmentId) && isValidBillAssignment(incoming()) &&
+        incoming().id == assignmentId &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        existsAfter(/databases/$(database)/documents/bills/$(incoming().billId)) &&
+        existsAfter(/databases/$(database)/documents/members/$(incoming().memberId));
+      allow update: if isVerifiedUser() && isValidId(assignmentId) && isValidBillAssignment(incoming()) &&
+        isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().billId == existing().billId &&
+        incoming().memberId == existing().memberId &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'requiredAmount', 'verifiedAmountPaid', 'outstandingBalance', 'paymentStatus', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(assignmentId) && isAdmin();
+    }
+
+    match /transactions/{transactionId} {
+      allow get: if isVerifiedUser() && isValidId(transactionId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() && isValidId(transactionId) && isValidTransaction(incoming()) &&
+        incoming().id == transactionId &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        existsAfter(/databases/$(database)/documents/bills/$(incoming().billId)) &&
+        existsAfter(/databases/$(database)/documents/members/$(incoming().memberId));
+      allow update: if isVerifiedUser() && isValidId(transactionId) && isValidTransaction(incoming()) &&
+        isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().memberId == existing().memberId &&
+        incoming().billId == existing().billId &&
+        incoming().date == existing().date &&
+        incoming().time == existing().time &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'amountPaid', 'paymentMethod', 'proofFileId', 'proofFileName',
+          'verificationStatus', 'verifiedBy', 'verificationDate',
+          'rejectionReason', 'remarks', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(transactionId) && isAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow get: if isVerifiedUser() && isValidId(settingId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() && isValidId(settingId) && isValidDepartmentSettings(incoming()) &&
+        incoming().id == settingId &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isVerifiedUser() && isValidId(settingId) && isValidDepartmentSettings(incoming()) &&
+        isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'departmentName', 'bankName', 'bankCode', 'accountHolder',
+          'bankAccountNumber', 'currency', 'defaultLanguage', 'timezone',
+          'googleSheetUrl', 'googleDriveFolderUrl', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(settingId) && isAdmin();
+    }
+
+    match /activityLogs/{logId} {
+      allow get: if isVerifiedUser() && isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() && isValidId(logId) && isValidActivityLog(incoming()) &&
+        incoming().id == logId &&
+        incoming().createdAt == request.time &&
+        isAdmin();
+      // Audit logs are strictly immutable after creation
+      allow update, delete: if false;
+    }
+  }
+}
