@@ -34,9 +34,10 @@ import type {
 import { compressImageFile, formatBaht } from '../utils';
 import { AppsScriptPanel } from './AppsScriptPanel';
 import { CollectionChart } from './CollectionChart';
+import { GoogleWorkspacePanel } from './GoogleWorkspacePanel';
 import { StatusLabel } from './StatusLabel';
 
-type AdminTab = 'overview' | 'verify' | 'bills' | 'members' | 'manual' | 'bank' | 'logs' | 'gas';
+type AdminTab = 'overview' | 'verify' | 'bills' | 'members' | 'manual' | 'bank' | 'workspace' | 'logs' | 'gas';
 
 interface AdminOverviewData {
   members: MemberRecord[];
@@ -687,6 +688,7 @@ export function AdminPortal({
 
   const tabs: Array<{ id: AdminTab; label: string }> = [
     { id: 'verify', label: `${t.tabVerify}${pendingBadgeCount > 0 ? ` (${pendingBadgeCount})` : ''}` },
+    { id: 'workspace', label: lang === 'th' ? 'Google Drive & Sheets' : 'Drive & Sheets' },
     { id: 'overview', label: t.tabOverview },
     { id: 'bills', label: t.tabBills },
     { id: 'members', label: t.tabMembers },
@@ -1479,6 +1481,39 @@ export function AdminPortal({
             </tbody>
           </table>
         </div>
+      )}
+
+      {/* TAB: Live Google Drive & Sheets */}
+      {overview && tab === 'workspace' && (
+        <GoogleWorkspacePanel
+          lang={lang}
+          adminToken={adminToken}
+          snapshot={{
+            members: overview.members,
+            bills: overview.bills,
+            assignments: overview.assignments,
+            transactions: overview.transactions,
+            settings: overview.settings,
+            activityLogs: overview.activityLogs,
+          }}
+          onUrlsUpdated={async (sheetUrl, driveUrl) => {
+            const nextSettings = {
+              ...overview.settings,
+              googleSheetUrl: sheetUrl,
+              googleDriveFolderUrl: driveUrl,
+            };
+            const res = await fetch('/api/admin/settings', {
+              method: 'PUT',
+              headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+              body: JSON.stringify(nextSettings),
+            });
+            if (res.ok) {
+              await loadOverview();
+              onDataChanged();
+            }
+          }}
+          onNotify={onNotify}
+        />
       )}
 
       {/* TAB: Apps Script Package */}
